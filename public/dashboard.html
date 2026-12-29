@@ -919,6 +919,7 @@ function employeeStateForSaveV24(e){
     coachingNotes:Array.isArray(e.coachingNotes)?e.coachingNotes:[],
     lwRecentEvents:Array.isArray(e.lwRecentEvents)?e.lwRecentEvents:[],
     lwEventsLastCheckedAt:e.lwEventsLastCheckedAt||'',
+    lwExamActivityV60:Array.isArray(e.lwExamActivityV60)?e.lwExamActivityV60:[],
     learnWorldsManaged:!!e.learnWorldsManaged,
     learnWorldsStatus:e.learnWorldsStatus||'active',
     learnWorldsTags:Array.isArray(e.learnWorldsTags)?e.learnWorldsTags:[],
@@ -1178,20 +1179,11 @@ function recentActivity(e){
     if(x && x.date && x.title)add({date:x.date,type:'training',title:x.title,detail:x.detail||''});
   }
 
-  const cert=e.certification||{};
-  const checkedAt=e.trainingActivityLastCheckedAt||'';
-  const exams=Array.isArray(cert.sectionExams)?cert.sectionExams:[];
-  if(checkedAt){
-    for(const exam of exams){
-      if(exam?.passed===true){
-        const name=String(exam.title||`Section ${exam.section} Exam`).replace(/^TEST\s*-\s*/i,'');
-        const score=typeof exam.score==='number'?` · ${exam.score}%`:'';
-        add({date:checkedAt,type:'training',title:`Passed Section ${exam.section} Exam`,detail:`${name}${score} · Status confirmed by Training Activity`});
-      }
+  for(const item of (Array.isArray(e.lwExamActivityV60)?e.lwExamActivityV60:[])){
+    const entry=item?.entry;
+    if(entry?.date && entry?.title && Number.isFinite(Date.parse(entry.date))){
+      add({date:entry.date,type:'training',title:entry.title,detail:entry.detail||''});
     }
-    const l1=cert.level1||{},l2=cert.level2||{};
-    if(l1.passed===true){const score=typeof l1.exam?.score==='number'?` · ${l1.exam.score}%`:'';add({date:checkedAt,type:'training',title:'Passed Level 1 Certification',detail:`Certification exam${score} · Status confirmed by Training Activity`})}
-    if(l2.passed===true){const score=typeof l2.exam?.score==='number'?` · ${l2.exam.score}%`:'';add({date:checkedAt,type:'training',title:'Passed Level 2 Certification',detail:`Certification exam${score} · Status confirmed by Training Activity`})}
   }
 
   const eng=engagementFor(e);
@@ -1200,7 +1192,7 @@ function recentActivity(e){
 
   return out.sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,30)
 }
-function recentActivityPanel(e){const items=recentActivity(e),visible=items.slice(0,6),hidden=items.slice(6);return`<div class="activity-panel"><div class="activity-panel-head"><div><h3>Recent Activity <span title="Videos completed before a training path was added count toward progress but are not listed here. New completions use the date they are first detected by the dashboard." style="cursor:help;color:#667085;font-size:12px" aria-label="About Recent Activity">ⓘ</span></h3><p>Training completions, school events, and support activity. Historical video completions count toward progress but do not appear here.</p></div></div><div class="activity-timeline" id="recentActivityTimeline">${visible.length?visible.map(x=>`<div class="activity-row"><div class="activity-dot ${x.type}"></div><div class="activity-date">${shortFmt(x.date)}</div><div class="activity-copy"><b>${esc(x.title)}</b><span>${esc(x.detail||'')}</span></div></div>`).join(''):'<div class="activity-empty">No activity recorded yet.</div>'}${hidden.map(x=>`<div class="activity-row recent-extra" style="display:none"><div class="activity-dot ${x.type}"></div><div class="activity-date">${shortFmt(x.date)}</div><div class="activity-copy"><b>${esc(x.title)}</b><span>${esc(x.detail||'')}</span></div></div>`).join('')}</div>${hidden.length?`<button class="btn" id="recentActivityToggle">Show More (${hidden.length})</button>`:''}</div>`}
+function recentActivityPanel(e){const items=recentActivity(e),visible=items.slice(0,6),hidden=items.slice(6);return`<div class="activity-panel"><div class="activity-panel-head"><div><h3>Recent Activity <span title="Videos completed before a training path was added and exam results already present when activity tracking begins count toward progress but are not listed here. New video and exam completions use the date they are detected by the dashboard." style="cursor:help;color:#667085;font-size:12px" aria-label="About Recent Activity">ⓘ</span></h3><p>Training completions, school events, and support activity. Previously completed videos and exams count toward progress; only newly detected completions appear here.</p></div></div><div class="activity-timeline" id="recentActivityTimeline">${visible.length?visible.map(x=>`<div class="activity-row"><div class="activity-dot ${x.type}"></div><div class="activity-date">${shortFmt(x.date)}</div><div class="activity-copy"><b>${esc(x.title)}</b><span>${esc(x.detail||'')}</span></div></div>`).join(''):'<div class="activity-empty">No activity recorded yet.</div>'}${hidden.map(x=>`<div class="activity-row recent-extra" style="display:none"><div class="activity-dot ${x.type}"></div><div class="activity-date">${shortFmt(x.date)}</div><div class="activity-copy"><b>${esc(x.title)}</b><span>${esc(x.detail||'')}</span></div></div>`).join('')}</div>${hidden.length?`<button class="btn" id="recentActivityToggle">Show More (${hidden.length})</button>`:''}</div>`}
 function coachingPanel(e){const items=[...coachingFor(e)].sort((a,b)=>String(b.date).localeCompare(String(a.date)));return`<div class="activity-panel coaching-panel"><div class="activity-panel-head"><div><h3>Training Manager Notes</h3><p>Manager notes, observations, and follow-up items for this employee.</p></div><button class="btn" id="addCoachingNoteBtn">+ Add Note</button></div><div class="coach-note-form" id="coachNoteForm" style="display:none"><input id="coachNoteDate" type="date" value="${iso(new Date())}"><textarea id="coachNoteText" rows="2" placeholder="Add a training note, observation, development focus, or follow-up..."></textarea><div><button class="btn primary" id="saveCoachingNoteBtn">Save Note</button><button class="btn" id="cancelCoachingNoteBtn">Cancel</button></div></div><div class="activity-timeline">${items.length?items.map(x=>`<div class="activity-row"><div class="activity-dot note"></div><div class="activity-date">${shortFmt(x.date)}</div><div class="activity-copy"><b>Manager note</b><span>${esc(x.text||'')}</span></div></div>`).join(''):'<div class="activity-empty">No coaching notes yet.</div>'}</div></div>`}
 function bindRecentActivity(e){const toggle=$('#recentActivityToggle');if(toggle){toggle.onclick=()=>{const extra=$$('.recent-extra'),open=extra.some(x=>x.style.display!=='none');extra.forEach(x=>x.style.display=open?'none':'grid');toggle.textContent=open?`Show More (${extra.length})`:'Show Less'}}const add=$('#addCoachingNoteBtn'),form=$('#coachNoteForm');if(!add||!form)return;add.onclick=()=>{form.style.display='grid';$('#coachNoteText').focus()};$('#cancelCoachingNoteBtn').onclick=()=>{form.style.display='none'};$('#saveCoachingNoteBtn').onclick=()=>{const dt=$('#coachNoteDate').value,txt=$('#coachNoteText').value.trim();if(!dt||!txt){alert('Add a date and coaching note.');return}const items=coachingFor(e);items.push({id:uid(),date:dt,text:txt});saveCoachingFor(e,items);renderAll();showToast('Coaching note added')}}
 function managerAttentionItemV43(e){
@@ -2166,7 +2158,15 @@ function visibleTrainingStateFingerprintV31(employee){
   const salesFixEnrollmentDate=employee.salesFixEnrollmentDate||'';
   const salesFixEnrollmentFound=employee.salesFixEnrollmentFound===true;
   const salesFixEnrollmentLookupCheckedAt=employee.salesFixEnrollmentLookupCheckedAt||'';
-  return JSON.stringify({paths,exams,readiness,salesFixEnrollmentDate,salesFixEnrollmentFound,salesFixEnrollmentLookupCheckedAt,lwRecentEvents:employee.lwRecentEvents||[]});
+  const examActivity=(Array.isArray(employee.lwExamActivityV60)?employee.lwExamActivityV60:[]).map(x=>x?.entry).filter(Boolean);
+  const level2=employee.certification?.level2||{};
+  const certificationResults=[level1,level2].map(level=>({
+    passed:level.passed===true,
+    available:level.available===true,
+    attempted:level.exam?.attempted===true,
+    score:typeof level.exam?.score==='number'?level.exam.score:null
+  }));
+  return JSON.stringify({paths,exams,readiness,certificationResults,salesFixEnrollmentDate,salesFixEnrollmentFound,salesFixEnrollmentLookupCheckedAt,lwRecentEvents:employee.lwRecentEvents||[],examActivity});
 }
 
 async function syncTrainingActivityServerV29(employee,{force=false}={}){
@@ -2224,14 +2224,17 @@ async function syncTrainingActivityServerV29(employee,{force=false}={}){
 
     trainingActivityLastCheckedV29=Date.now();
 
-    if(payload?.state && payload?.changed===true){
+    if(payload?.state){
       const beforeFingerprint=visibleTrainingStateFingerprintV31(employee);
       const afterFingerprint=visibleTrainingStateFingerprintV31(payload.state);
 
       // Only rebuild the employee view when something the manager can
       // actually see has changed. Sync timestamps and other metadata
       // should never cause a visual refresh.
-      replaceEmployeeStateFromServerV29(employee.id,payload.state);
+      const examBaselineChanged=JSON.stringify(employee.lwExamActivityV60||[])!==JSON.stringify(payload.state.lwExamActivityV60||[]);
+      if(payload.changed===true || beforeFingerprint!==afterFingerprint || examBaselineChanged){
+        replaceEmployeeStateFromServerV29(employee.id,payload.state);
+      }
       if(beforeFingerprint!==afterFingerprint){
         const scrollX=window.scrollX;
         const scrollY=window.scrollY;
