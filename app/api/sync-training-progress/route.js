@@ -601,6 +601,63 @@ function buildCertificationExamState(
   };
 }
 
+/*
+ * v60: Certification status is a progress snapshot, not an activity event.
+ * A unit's first observed status establishes its baseline. Only a later
+ * observed incomplete -> complete transition creates a dated feed item.
+ * Missing units are not observations and must not clear a saved baseline.
+ */
+function updateExamActivityV60(previous, sectionExams, level1Exam, level2Exam, detectedAt) {
+  const records = new Map();
+  for (const item of Array.isArray(previous) ? previous : []) {
+    if (item && typeof item.key === 'string' && typeof item.passed === 'boolean') {
+      records.set(item.key, item);
+    }
+  }
+
+  function observe(exam, label, name, found) {
+    if (!found || !exam?.courseId || !exam?.unitId) return;
+
+    // Include the real course and unit IDs, so a replacement exam cannot
+    // inherit the completion history of an older certification.
+    const key = JSON.stringify([exam.courseId, exam.unitId]);
+    const prior = records.get(key);
+    const passed = exam.passed === true;
+    const next = { key, passed, entry: prior?.entry || null };
+
+    // The first observed status is a baseline, never a dated activity.
+    if (prior?.passed === false && passed && !next.entry) {
+      const score = typeof exam.score === 'number' && Number.isFinite(exam.score)
+        ? exam.score : null;
+      // A low reported score and completed status may coexist (e.g. a
+      // manual completion). Do not present that as a verified passing grade.
+      // This affects the timeline wording only, never certification rules.
+      const title = score !== null && score < PASSING_SCORE
+        ? label + ' completion recorded'
+        : 'Passed ' + label;
+      const detail = [
+        name,
+        score === null ? '' : 'Reported score: ' + score + '%',
+        'Completion detected by dashboard'
+      ].filter(Boolean).join(' · ');
+      next.entry = { date: detectedAt, title, detail };
+    }
+
+    records.set(key, next);
+  }
+
+  for (const exam of sectionExams) {
+    const name = String(exam.title || '').replace(/^TEST\s*-\s*/i, '');
+    observe(exam, 'Section ' + exam.section + ' Exam', name, Boolean(exam.unitId));
+  }
+  observe(level1Exam, 'Level 1 Certification', 'Certification exam', level1Exam.found === true);
+  observe(level2Exam, 'Level 2 Certification', 'Certification exam', level2Exam.found === true);
+
+  // Retain the original detection entry even if a later sync changes the
+  // score or the unit is reset. A refresh/re-pass must not re-date it.
+  return Array.from(records.values());
+}
+
 function calculateLevel1Readiness(
   state,
   sectionExams
@@ -1428,6 +1485,21 @@ if (
 
     state.certification =
       nextCertification;
+
+    const previousExamActivity = Array.isArray(state.lwExamActivityV60)
+      ? state.lwExamActivityV60
+      : [];
+    const nextExamActivity = updateExamActivityV60(
+      previousExamActivity,
+      sectionExams,
+      level1Exam,
+      level2Exam,
+      new Date().toISOString()
+    );
+    if (JSON.stringify(previousExamActivity) !== JSON.stringify(nextExamActivity)) {
+      state.lwExamActivityV60 = nextExamActivity;
+      changed = true;
+    }
 
     const lastEventCheck = Date.parse(state.lwEventsLastCheckedAt || '');
     if (!Number.isFinite(lastEventCheck) || Date.now() - lastEventCheck > 15 * 60 * 1000) {
