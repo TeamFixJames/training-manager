@@ -61,8 +61,12 @@ async function syncFixMyCall(managerEmail, employeeId) {
   return postSync('/api/fix-my-call', managerEmail, employeeId);
 }
 
+async function syncCallATrainer(managerEmail, employeeId) {
+  return postSync('/api/call-a-trainer', managerEmail, employeeId);
+}
+
 async function main() {
-  console.log('Starting daily Training Manager snapshot and Fix My Call sync...');
+  console.log('Starting daily Training Manager snapshot and Advisor Support Tools sync...');
 
   // Preserve the existing manager/employee selection and ordering.
   const result = await pool.query(`
@@ -78,6 +82,11 @@ async function main() {
   let fixMyCallSucceeded = 0;
   let fixMyCallFailed = 0;
   let fixMyCallProcessed = 0;
+  let trainerSucceeded = 0;
+  let trainerFailed = 0;
+  let trainerArchived = 0;
+  let trainerSummariesSaved = 0;
+  const trainerSyncedEmployees = new Set();
 
   for (let index = 0; index < employees.length; index += 1) {
     const employee = employees[index];
@@ -115,30 +124,57 @@ async function main() {
       console.error(prefix, 'Fix My Call failed:', error.message);
     }
 
+    // Independently sync Call a Trainer. Multiple managers may share a
+    // student; a successful employee-level archive does not need to repeat.
+    // Retain partial/failure counters so a retry can use another valid manager.
+    if (!trainerSyncedEmployees.has(employeeId)) {
+      try {
+        const trainer = await syncCallATrainer(managerEmail, employeeId);
+        trainerArchived += Number(trainer.processed || 0);
+        trainerSummariesSaved += Number(trainer.summariesSaved || 0);
+        if (trainer.partial) {
+          trainerFailed += 1;
+          console.warn(prefix, 'Call a Trainer partial:', (trainer.warnings || []).join('; '));
+        } else {
+          trainerSucceeded += 1;
+          trainerSyncedEmployees.add(employeeId);
+          console.log(prefix, 'Call a Trainer:', 'processed ' + (trainer.processed ?? 0),
+            'summaries saved ' + (trainer.summariesSaved ?? 0));
+        }
+      } catch (error) {
+        trainerFailed += 1;
+        console.error(prefix, 'Call a Trainer failed:', error.message);
+      }
+    }
+
     // Preserve the existing delay between employees.
     await sleep(350);
   }
 
-  console.log('Daily snapshot and Fix My Call sync finished.');
+  console.log('Daily snapshot and Advisor Support Tools sync finished.');
   console.log({
     total: employees.length,
     snapshotSucceeded,
     snapshotFailed,
     fixMyCallSucceeded,
     fixMyCallFailed,
-    fixMyCallProcessed
+    fixMyCallProcessed,
+    trainerSucceeded,
+    trainerFailed,
+    trainerArchived,
+    trainerSummariesSaved
   });
 
   await pool.end();
 
   // Report partial failures to Render without hiding successful operations.
-  if (snapshotFailed > 0 || fixMyCallFailed > 0) {
+  if (snapshotFailed > 0 || fixMyCallFailed > 0 || trainerFailed > 0) {
     process.exitCode = 1;
   }
 }
 
 main().catch(async (error) => {
-  console.error('Daily snapshot and Fix My Call sync failed:', error);
+  console.error('Daily snapshot and Advisor Support Tools sync failed:', error);
   try {
     await pool.end();
   } catch {}
