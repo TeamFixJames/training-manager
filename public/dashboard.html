@@ -699,6 +699,24 @@
 .fmc-feedback-v56[open] summary{background:#f5f0ff;border-bottom-color:#ddd5f1}
 .fmc-feedback-body-v56 h1,.fmc-feedback-body-v56 h2,.fmc-feedback-body-v56 h3{color:#51349a}
 </style>
+
+<style id="call-a-trainer-archive-v61-css">
+.cat-archive-row-v61{padding:13px 14px;border-bottom:1px solid #eee8f8;font-size:12px}
+.cat-archive-row-v61:last-child{border-bottom:0}
+.cat-archive-label-v61{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cat-archive-label-v61 b{color:#51349a}.cat-archive-label-v61 small{display:block;color:#667085;margin-top:4px}
+.cat-status-v61{font-weight:800;border-radius:20px;padding:5px 9px;font-size:10px;white-space:nowrap}
+.cat-status-v61.completed{background:#e6f6ed;color:#28784b}
+.cat-status-v61.scheduled{background:#eee7fc;color:#51349a}
+.cat-status-v61.canceled{background:#f2f4f7;color:#667085}
+.cat-status-v61.unverified{background:#fff4d9;color:#8a6513}
+.cat-summary-body-v61{line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.cat-summary-body-v61 h4{font-size:13px;color:#51349a;margin:12px 0 4px}
+.cat-summary-space-v61{height:7px}.cat-summary-pending-v61{display:block;margin-top:9px;color:#667085}
+.cat-legacy-v61{margin:10px 14px}.cat-legacy-row-v61{padding:5px 0 9px;border-bottom:1px solid #eee8f8}.cat-legacy-row-v61:last-child{border-bottom:0}
+.cat-report-warning-v61{padding:10px 14px;margin-bottom:12px;border:1px solid #e0d5f4;border-radius:8px;color:#51349a;background:#faf8ff;font-size:12px}
+@media(max-width:480px){.cat-archive-label-v61{align-items:flex-start;flex-wrap:wrap}}
+</style>
 </head>
 <body>
 <div class="app">
@@ -1000,7 +1018,10 @@ function loadLocalFallbackV24(){
 function active(){return db.employees.find(e=>e.id===db.activeId)||null}
 function showToast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),1700)}
 function engagementStore(){const out={};for(const e of db.employees||[])out[String(e.id)]=e.engagement||{fix:[],trainer:[]};return out}
-function engagementFor(e){return e?.engagement||{fix:[],trainer:[]}}
+function engagementFor(e){
+ const eng=e?.engagement||{fix:[],trainer:[]};
+ return {...eng,trainer:trainerEngagementV61(e)};
+}
 function coachingStore(){const out={};for(const e of db.employees||[])out[String(e.id)]=Array.isArray(e.coachingNotes)?e.coachingNotes:[];return out}
 function coachingFor(e){return Array.isArray(e?.coachingNotes)?e.coachingNotes:[]}
 function saveCoachingFor(e,items){if(!e)return;e.coachingNotes=items;persist()}
@@ -1188,7 +1209,8 @@ function recentActivity(e){
 
   const eng=engagementFor(e);
   for(const x of eng.fix||[])if(x.date)add({date:x.date,type:'fix',title:'Used Fix My Call',detail:x.note||'Coaching and call-review activity'});
-  for(const x of eng.trainer||[])if(x.date)add({date:x.date,type:'trainer',title:'Used Call a Trainer',detail:x.note||'Trainer support activity'});
+  // Automated session events are already included above. Do not duplicate them.
+  for(const x of eng.trainer||[])if(x.date&&!x.automaticV61)add({date:x.date,type:'trainer',title:'Used Call a Trainer',detail:x.note||'Trainer support activity'});
 
   return out.sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,30)
 }
@@ -1313,28 +1335,111 @@ async function loadFixMyCallArchiveV54(e){
   if(String(active()?.id||'')===id&&window.__dashboardView==='employee')renderAll();
  }
 }
+// Call a Trainer v61: separate authenticated database archive, never store summaries in browser persistence.
+window.callATrainerArchiveV61=Object.create(null);
+window.callATrainerTeamV61=Object.create(null);
+const callATrainerPendingV61=new Set();
+let callATrainerTeamPromiseV61=null,callATrainerTeamCheckedV61=0,callATrainerTeamErrorV61=false;
+function trainerLegacyV61(e){return Array.isArray(e?.engagement?.trainer)?e.engagement.trainer:[]}
+function trainerDayV61(value){
+ const d=new Date(value);return Number.isFinite(d.getTime())?iso(d):'';
+}
+function trainerEngagementV61(e){
+ const id=String(e?.id||'');
+ const archive=window.callATrainerArchiveV61?.[id];
+ const rows=archive&&!archive.error?archive.appointments.filter(x=>x.attendance_status==='completed'):window.callATrainerTeamV61?.[id]||[];
+ const automatic=rows.map(x=>({date:trainerDayV61(x.scheduled_start_at||x.attended_at),note:String(x.trainer_name||'Trainer'),automaticV61:true,bookingId:x.booking_id})).filter(x=>x.date);
+ // Manual records have dates, but no booking IDs. Avoid double-counting the
+ // same date in engagement metrics; preserve every old entry in history.
+ const dates=new Set(automatic.map(x=>x.date));
+ return [...trainerLegacyV61(e).filter(x=>!dates.has(String(x.date||'').slice(0,10))),...automatic];
+}
+function trainerCompletedCountV61(e){return trainerEngagementV61(e).length}
+function trainerArchiveDateV61(value){
+ const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(d):'Date unavailable';
+}
+function safeTrainerSummaryV61(value){
+ // Escaping first means even HTML-looking summary text cannot execute.
+ return String(value||'').split(/\r?\n/).map(line=>{
+  const heading=line.match(/^#{1,6}\s+(.+)$/);
+  const inline=text=>esc(text).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  if(heading)return '<h4>'+inline(heading[1])+'</h4>';
+  if(!line.trim())return '<div class="cat-summary-space-v61"></div>';
+  return '<div>'+inline(line)+'</div>';
+ }).join('');
+}
+function renderCallATrainerArchiveV61(e){
+ const record=window.callATrainerArchiveV61[String(e.id)];
+ const legacy=trainerLegacyV61(e);
+ const manual=legacy.length?'<details class="fmc-feedback-v56 cat-legacy-v61"><summary>Previous manual entries ('+legacy.length+')</summary><div class="fmc-feedback-body-v56">'+legacy.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))).map(x=>'<div class="cat-legacy-row-v61"><strong>'+esc(x.date||'Date unavailable')+'</strong><div>'+esc(x.note||'Call a Trainer use')+'</div></div>').join('')+'</div></details>':'';
+ let body;
+ if(!record)body='<div class="fmc-archive-status-v54">Loading session history…</div>';
+ else if(record.error)body='<div class="fmc-archive-status-v54">Unable to load session history. Please refresh the dashboard.</div>';
+ else if(!record.appointments.length)body='<div class="fmc-archive-status-v54">No automated training calls on record yet.</div>';
+ else{
+  const order={scheduled:0,completed:1,attendance_unverified:2,canceled:3};
+  const rows=record.appointments.slice().sort((a,b)=>(order[a.attendance_status]??9)-(order[b.attendance_status]??9)||(a.attendance_status==='scheduled'?String(a.scheduled_start_at).localeCompare(String(b.scheduled_start_at)):String(b.scheduled_start_at).localeCompare(String(a.scheduled_start_at))));
+  body=rows.map(x=>{
+   const state=x.attendance_status==='scheduled'?'Scheduled':x.attendance_status==='completed'?'Completed':x.attendance_status==='canceled'?'Canceled':'Attendance unconfirmed';
+   const cls=x.attendance_status==='scheduled'?'scheduled':x.attendance_status==='completed'?'completed':x.attendance_status==='canceled'?'canceled':'unverified';
+   const summary=x.attendance_status==='completed'&&x.summary_text?'<details class="fmc-feedback-v56 cat-summary-v61"><summary>View call summary</summary><div class="fmc-feedback-body-v56 cat-summary-body-v61">'+safeTrainerSummaryV61(x.summary_text)+'</div></details>':x.attendance_status==='completed'?'<small class="cat-summary-pending-v61">Summary not yet available</small>':'';
+   return '<div class="cat-archive-row-v61"><div class="cat-archive-label-v61"><div><b>'+esc(trainerArchiveDateV61(x.scheduled_start_at))+'</b><small>Trainer: '+esc(x.trainer_name||'Trainer')+'</small></div><span class="cat-status-v61 '+cls+'">'+state+'</span></div>'+summary+'</div>';
+  }).join('');
+ }
+ return '<div class="fmc-archive-head-v54"><b>Call a Trainer · Session History</b><span>'+esc(record&&!record.error?record.appointments.length+' archived':'')+'</span></div>'+body+manual;
+}
+async function loadCallATrainerArchiveV61(e){
+ const id=String(e?.id||'');if(!id||!postgresReadyV24||callATrainerPendingV61.has(id)||window.callATrainerArchiveV61[id])return;
+ callATrainerPendingV61.add(id);
+ try{
+  const response=await fetch('/api/call-a-trainer?employeeId='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});
+  const payload=await response.json();
+  if(!response.ok||!payload?.success||!Array.isArray(payload.appointments))throw new Error('History request failed');
+  window.callATrainerArchiveV61[id]={appointments:payload.appointments};
+ }catch(err){window.callATrainerArchiveV61[id]={error:true,appointments:[]};console.warn('Call a Trainer history unavailable');}
+ finally{
+  callATrainerPendingV61.delete(id);
+  if(String(active()?.id||'')===id&&window.__dashboardView==='employee')renderAll();
+ }
+}
+async function loadCallATrainerTeamV61(force=false){
+ if(!postgresReadyV24)return;
+ if(callATrainerTeamPromiseV61)return callATrainerTeamPromiseV61;
+ if(!force&&Date.now()-callATrainerTeamCheckedV61<300000)return;
+ callATrainerTeamPromiseV61=(async()=>{
+  try{
+   const response=await fetch('/api/call-a-trainer?scope=team',{credentials:'same-origin',cache:'no-store'});
+   const payload=await response.json();
+   if(!response.ok||!payload?.success||!Array.isArray(payload.records))throw new Error('Team history request failed');
+   const next=Object.create(null);
+   for(const row of payload.records){
+    const id=String(row.employee_lw_id||'');if(!id)continue;
+    (next[id]??=[]).push(row);
+   }
+   window.callATrainerTeamV61=next;
+   callATrainerTeamErrorV61=!!payload.partial;
+  }catch(err){callATrainerTeamErrorV61=true;console.warn('Call a Trainer team history unavailable');}
+  finally{callATrainerTeamCheckedV61=Date.now();callATrainerTeamPromiseV61=null;}
+ })();
+ return callATrainerTeamPromiseV61;
+}
 function engagementToolsStripV47(e){
- const trainer=Array.isArray(e?.engagement?.trainer)?e.engagement.trainer:[];
- const lastTrainer=trainer.filter(x=>x.date).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
+ const trainer=trainerEngagementV61(e);
+ const trainingRecord=window.callATrainerArchiveV61[String(e.id)];
+ const upcoming=trainingRecord?.appointments?.filter(x=>x.attendance_status==='scheduled'&&Date.parse(x.scheduled_start_at)>Date.now()).length||0;
+ const trainerStatus=!trainingRecord?'Loading session history…':trainingRecord.error?'Unable to load session history':trainer.length+' completed / logged · '+upcoming+' upcoming';
  const archive=window.fixMyCallArchiveV54?.[String(e.id)];
  const rows=archive?.submissions||[];
  const month=new Date().toISOString().slice(0,7);
  const thisMonth=rows.filter(x=>String(x.submitted_at||'').slice(0,7)===month).length;
  const status=!archive?'Loading archived submissions…':archive.error?'Unable to load archive':`${rows.length} archived submission${rows.length===1?'':'s'} · ${thisMonth} this month`;
- return `<div class="sales-fix-tools-v47"><div class="sales-fix-tools-head-v47"><div><b>Advisor Support Tools</b><span>Available throughout the employee’s Sales Fix training journey.</span></div></div><div class="sales-fix-tools-grid-v47"><div class="support-tool-v47" style="cursor:default"><span class="support-tool-name-v47">Fix My Call · Automatic</span><strong>${status}</strong><small>Updated daily. View submission dates, grades, feedback, and recordings below.</small></div><button class="support-tool-v47" type="button" onclick="logSupportUseV47('trainer')"><span class="support-tool-name-v47">Call a Trainer</span><strong>${trainer.length} total use${trainer.length===1?'':'s'}</strong><small>${lastTrainer?'Last used '+fmt(lastTrainer.date):'No uses recorded yet'}</small><i>+ Log Use</i></button></div></div><div id="fixMyCallArchivePanelV54" class="fmc-archive-v54">${renderFixMyCallArchiveV54(e)}</div>`;
+ return `<div class="sales-fix-tools-v47"><div class="sales-fix-tools-head-v47"><div><b>Advisor Support Tools</b><span>Available throughout the employee’s Sales Fix training journey.</span></div></div><div class="sales-fix-tools-grid-v47"><div class="support-tool-v47" style="cursor:default"><span class="support-tool-name-v47">Fix My Call · Automatic</span><strong>${status}</strong><small>Updated daily. View submission dates, grades, feedback, and recordings below.</small></div><div class="support-tool-v47" style="cursor:default"><span class="support-tool-name-v47">Call a Trainer · Automatic</span><strong>${trainerStatus}</strong><small>Updated daily. View appointments, attendance and call summaries below.</small></div></div></div><div id="fixMyCallArchivePanelV54" class="fmc-archive-v54">${renderFixMyCallArchiveV54(e)}</div><div id="callATrainerArchivePanelV61" class="fmc-archive-v54">${renderCallATrainerArchiveV61(e)}</div>`;
 }
 
 function logSupportUseV47(type){
- if(type==='fix'){showToast('Fix My Call submissions are tracked automatically');return;}
- const e=active();if(!e)return;
- e.engagement=e.engagement||{fix:[],trainer:[]};e.engagement.fix=Array.isArray(e.engagement.fix)?e.engagement.fix:[];e.engagement.trainer=Array.isArray(e.engagement.trainer)?e.engagement.trainer:[];
- const now=new Date(),today=iso(now),month=today.slice(0,7);
- if(type==='fix'&&e.engagement.fix.filter(x=>String(x.date||'').slice(0,7)===month).length>=3){alert('Monthly Fix My Call limit reached.');return}
- const dt=prompt('Date used (YYYY-MM-DD):',today);if(!dt)return;
- const note=prompt('Optional note:','')||'';
- e.engagement[type==='fix'?'fix':'trainer'].push({date:dt,note});persist();renderAll();showToast(type==='fix'?'Fix My Call use logged':'Call a Trainer use logged');
+ showToast(type==='fix'?'Fix My Call submissions are tracked automatically':'Call a Trainer sessions are tracked automatically');
 }
-function renderEmployee(e){loadFixMyCallArchiveV54(e);const p=activePath(e);if(!p){$('#content').innerHTML='<div class="empty"><div><h3>Set Up Path to Certification</h3><p>Every new employee begins with Path to Certification. Choose their start date and normal daily training time to build the guided certification schedule.</p><button class="btn primary" onclick="openPathModal()">Set Up Path to Certification</button></div></div>';return}
+function renderEmployee(e){loadFixMyCallArchiveV54(e);loadCallATrainerArchiveV61(e);const p=activePath(e);if(!p){$('#content').innerHTML='<div class="empty"><div><h3>Set Up Path to Certification</h3><p>Every new employee begins with Path to Certification. Choose their start date and normal daily training time to build the guided certification schedule.</p><button class="btn primary" onclick="openPathModal()">Set Up Path to Certification</button></div></div>'+engagementToolsStripV47(e);return}
  ensurePathExtras(p);$('#content').setAttribute('data-path-type',p.type||'custom');const core=progressEvents(p),completed=core.filter(x=>x.completed).length,pct=pathPct(p);
  const certReadinessForProgress=p.type==='cert'?(e.certification?.level1||null):null;
  const certExamsForProgress=p.type==='cert'?(Array.isArray(e.certification?.sectionExams)?e.certification.sectionExams:[]):[]; 
@@ -2029,7 +2134,11 @@ async function syncLearnWorldsRosterV23(){
       for(const p of (e.paths||[])){for(const ev of (p.events||[])){const before=(ev.lwCourseId||'')+'|'+(ev.lwUnitId||'');backfillLearnWorldsIds(ev);const after=(ev.lwCourseId||'')+'|'+(ev.lwUnitId||'');if(before!==after)idBackfillNeeded=true}}
     }
     try{localStorage.setItem('sales-fix-training-manager-v5',JSON.stringify(db))}catch(e){}
+    // Discard history for anyone removed from the live team roster.
+    const allowedV61=new Set(db.employees.map(e=>String(e.id)));
+    for(const id of Object.keys(window.callATrainerArchiveV61))if(!allowedV61.has(id))delete window.callATrainerArchiveV61[id];
     renderAll();
+    loadCallATrainerTeamV61(true).then(()=>{if(window.__dashboardView!=='reports')renderAll();});
     if(idBackfillNeeded||groupCallTagSyncNeeded)setTimeout(flushPostgresV24,100);
 
     if(status){
@@ -3026,13 +3135,13 @@ function currentPath(){const e=currentEmployee();return e&&typeof activePath==='
 function mk(d){d=new Date(d);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 function monday(d){d=new Date(d);d.setHours(12,0,0,0);let n=d.getDay()||7;d.setDate(d.getDate()-n+1);return d}
 function sameWeek(a,b){return monday(a).getTime()===monday(b).getTime()}
-function logs(t){if(t==='fix'){const e=currentEmployee();return (window.fixMyCallArchiveV54?.[String(e?.id)]?.submissions||[]).filter(x=>x.submitted_at).map(x=>({date:String(x.submitted_at).slice(0,10),note:x.trainer_feedback||''}));}let x=data()[employeeKey()]||{};return Array.isArray(x[t])?x[t]:[]}
+function logs(t){if(t==='fix'){const e=currentEmployee();return (window.fixMyCallArchiveV54?.[String(e?.id)]?.submissions||[]).filter(x=>x.submitted_at).map(x=>({date:String(x.submitted_at).slice(0,10),note:x.trainer_feedback||''}));}if(t==='trainer')return trainerEngagementV61(currentEmployee());let x=data()[employeeKey()]||{};return Array.isArray(x[t])?x[t]:[]}
 function completedInWeek(start){const p=currentPath();if(!p)return[];return [...(p.events||[]),...(p.webinars||[])].filter(x=>x.completed&&x.date&&sameWeek(x.date,start))}
 function weekTotal(start){return completedInWeek(start).length+logs('fix').filter(x=>x.date&&sameWeek(x.date,start)).length+logs('trainer').filter(x=>x.date&&sameWeek(x.date,start)).length}
-function add(t){let now=new Date();if(t==='fix'&&logs('fix').filter(x=>mk(x.date)===mk(now)).length>=3){alert('Monthly Fix My Call limit reached.');return}let dt=prompt('Date used (YYYY-MM-DD):',now.toISOString().slice(0,10));if(!dt)return;let note=prompt('Optional note:','')||'';let x=data(),k=employeeKey();x[k]=x[k]||{};x[k][t]=x[k][t]||[];x[k][t].push({date:dt,note:note});save(x);renderAll();if(typeof renderAllPace==='function')renderAllPace()}
+function add(t){if(t==='trainer'){showToast('Call a Trainer sessions are tracked automatically');return;}let now=new Date();if(t==='fix'&&logs('fix').filter(x=>mk(x.date)===mk(now)).length>=3){alert('Monthly Fix My Call limit reached.');return}let dt=prompt('Date used (YYYY-MM-DD):',now.toISOString().slice(0,10));if(!dt)return;let note=prompt('Optional note:','')||'';let x=data(),k=employeeKey();x[k]=x[k]||{};x[k][t]=x[k][t]||[];x[k][t].push({date:dt,note:note});save(x);renderAll();if(typeof renderAllPace==='function')renderAllPace()}
 function render(){let h=document.getElementById('otEngagementV2');if(!h)return;let e=currentEmployee(),p=currentPath();if(!e||!p||p.type!=='ongoing')return;let now=new Date(),f=logs('fix'),c=logs('trainer'),fm=f.filter(x=>mk(x.date)===mk(now)),fw=f.filter(x=>sameWeek(x.date,now)).length,cw=c.filter(x=>sameWeek(x.date,now)).length,completed=completedInWeek(now),total=completed.length+fw+cw,ws=monday(now),we=new Date(ws);we.setDate(we.getDate()+6);let fmt=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric'}),rem=Math.max(0,3-fm.length),dots='●'.repeat(Math.min(3,fm.length))+'○'.repeat(rem);let weeks=[];for(let i=7;i>=0;i--){let s=monday(now);s.setDate(s.getDate()-i*7);weeks.push({start:s,total:weekTotal(s)})}let activeWeeks=weeks.filter(x=>x.total>0).length;let recent=weeks.slice().reverse(),streak=0;for(const w of recent){if(w.total>0)streak++;else break}
- h.innerHTML=`<div class="ot-week-summary"><div class="ot-week-head"><div><div class="ot-week-title">This Week · ${fmt(ws)}–${fmt(we)}</div><div class="ot-consistency-copy">${activeWeeks} of the last 8 weeks active${streak?' · '+streak+'-week current streak':''}</div></div><div class="ot-status ${total?'active':''}">${total?'✓ Active This Week':'No Activity Yet'}</div></div><div class="ot-metrics"><div class="ot-metric"><b>${total}</b><span>Activities</span></div><div class="ot-metric"><b>${completed.length}</b><span>Training Completed</span></div><div class="ot-metric"><b>${fw}</b><span>Fix My Call</span></div><div class="ot-metric"><b>${cw}</b><span>Call a Trainer</span></div><div class="ot-metric"><b>${fm.length}/3</b><span>FMC This Month</span></div></div><div class="consistency-strip"><div class="consistency-title"><b>8-Week Consistency</b><span>${Math.round(activeWeeks/8*100)}%</span></div><div class="consistency-weeks">${weeks.map(w=>`<div class="consistency-week ${w.total?'active':''}" title="Week of ${fmt(w.start)} · ${w.total} activities"><i></i><span>${fmt(w.start)}</span></div>`).join('')}</div></div></div><div class="ot-tools-title">Engagement Tracking</div><div class="ot-tool-grid"><div class="ot-tool-card"><div class="ot-tool-head"><div><div class="ot-tool-name">Fix My Call</div><div class="ot-tool-sub">Monthly submission allowance</div></div><b>${fm.length} of 3</b></div><div class="ot-dots">${dots}</div><div class="ot-limit">${rem?rem+' submission'+(rem===1?'':'s')+' remaining this month':'Monthly limit reached'}</div><div class="ot-history">Automatically synced from LearnWorlds</div><div class="ot-history">${f.length} total logged uses</div></div><div class="ot-tool-card"><div class="ot-tool-head"><div><div class="ot-tool-name">Call a Trainer</div><div class="ot-tool-sub">Advisor support activity</div></div><b>${cw} this week</b></div><div class="ot-limit">${c.length} total logged uses</div><button class="ot-log-btn" id="otTrainer">+ Log Use</button></div></div><div class="ot-schedule-label">Training Schedule</div>`;
- document.getElementById('otTrainer')?.addEventListener('click',()=>add('trainer'))}
+ h.innerHTML=`<div class="ot-week-summary"><div class="ot-week-head"><div><div class="ot-week-title">This Week · ${fmt(ws)}–${fmt(we)}</div><div class="ot-consistency-copy">${activeWeeks} of the last 8 weeks active${streak?' · '+streak+'-week current streak':''}</div></div><div class="ot-status ${total?'active':''}">${total?'✓ Active This Week':'No Activity Yet'}</div></div><div class="ot-metrics"><div class="ot-metric"><b>${total}</b><span>Activities</span></div><div class="ot-metric"><b>${completed.length}</b><span>Training Completed</span></div><div class="ot-metric"><b>${fw}</b><span>Fix My Call</span></div><div class="ot-metric"><b>${cw}</b><span>Call a Trainer</span></div><div class="ot-metric"><b>${fm.length}/3</b><span>FMC This Month</span></div></div><div class="consistency-strip"><div class="consistency-title"><b>8-Week Consistency</b><span>${Math.round(activeWeeks/8*100)}%</span></div><div class="consistency-weeks">${weeks.map(w=>`<div class="consistency-week ${w.total?'active':''}" title="Week of ${fmt(w.start)} · ${w.total} activities"><i></i><span>${fmt(w.start)}</span></div>`).join('')}</div></div></div><div class="ot-tools-title">Engagement Tracking</div><div class="ot-tool-grid"><div class="ot-tool-card"><div class="ot-tool-head"><div><div class="ot-tool-name">Fix My Call</div><div class="ot-tool-sub">Monthly submission allowance</div></div><b>${fm.length} of 3</b></div><div class="ot-dots">${dots}</div><div class="ot-limit">${rem?rem+' submission'+(rem===1?'':'s')+' remaining this month':'Monthly limit reached'}</div><div class="ot-history">Updated automatically</div><div class="ot-history">${f.length} total logged uses</div></div><div class="ot-tool-card"><div class="ot-tool-head"><div><div class="ot-tool-name">Call a Trainer</div><div class="ot-tool-sub">Advisor support activity</div></div><b>${cw} this week</b></div><div class="ot-limit">${c.length} total logged uses</div><div class="ot-history">Automatically tracked</div></div></div><div class="ot-schedule-label">Training Schedule</div>`;
+ }
 function install(){if(document.getElementById('otEngagementV2'))return;let mount=document.getElementById('otEngagementMount');if(!mount)return;let h=document.createElement('div');h.id='otEngagementV2';h.className='ot-engagement';mount.replaceWith(h);render()}
 document.addEventListener('DOMContentLoaded',()=>setTimeout(install,300));document.addEventListener('click',()=>setTimeout(()=>{install();render()},100),true);new MutationObserver(install).observe(document.documentElement,{childList:true,subtree:true});
 })();
@@ -3639,7 +3748,7 @@ document.addEventListener('DOMContentLoaded',()=>setTimeout(install,300));docume
 
     try{
       await Promise.race([
-        refreshReportTrainingDataV39(),
+        Promise.allSettled([refreshReportTrainingDataV39(),loadCallATrainerTeamV61(true)]),
         new Promise(resolve=>setTimeout(resolve,17000))
       ]);
 
@@ -3647,6 +3756,9 @@ document.addEventListener('DOMContentLoaded',()=>setTimeout(install,300));docume
       else if(reportModeV36==='cert')renderCertV36();
       else if(reportModeV36==='trends')await renderTrendsV41();
       else renderActionV36();
+      if(callATrainerTeamErrorV61||callATrainerTeamPromiseV61){
+        document.getElementById('reportOutputV36')?.insertAdjacentHTML('afterbegin','<div class="cat-report-warning-v61">Some Call a Trainer activity may not be available yet. Try Generate again.</div>');
+      }
     }catch(error){
       console.warn('Report refresh encountered an error',error);
 
@@ -4156,7 +4268,7 @@ document.addEventListener('click',function(ev){
       {sel:'.path-toolbar',title:'Training Paths',body:pathText},
       {sel:'.training-stage-v44',title:'Current Training Stage',body:'This is your fastest orientation point. It tells you where the advisor is in the training journey and what should happen next.'},
       {sel:'.manager-action-v45',title:'Manager Action',body:'Look here next. If the advisor needs intervention, this explains why. When everything is on track, it confirms that no manager action is needed.'},
-      {sel:'.sales-fix-tools-v47',title:'Advisor Support Tools',body:'Fix My Call and Call a Trainer are available throughout the advisor’s Sales Fix journey. Log their use here without adding them to the training schedule.'},
+      {sel:'.sales-fix-tools-v47',title:'Advisor Support Tools',body:'Fix My Call and Call a Trainer are available throughout the advisor’s Sales Fix journey. Their usage is tracked automatically without adding them to the training schedule.'},
       {sel:'.details-zone-v46',title:'More Details',body:'Certification details, recent activity, and Training Manager Notes stay collapsed here so the main screen remains easier to scan. Open them only when you need deeper information.'},
       {sel:'.primary-work-v45',title:'Weekly Training Schedule',body:scheduleText},
       {sel:'#reportsBtnV16',title:'Reports',body:'Use Reports for team and employee activity, certification progress, training trends, and consistency. You can return here anytime from the left navigation.'}
