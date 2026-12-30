@@ -152,12 +152,22 @@ function calendly(path, params = {}) {
   return fetchJson(url, { headers: { Authorization: 'Bearer ' + process.env.CALENDLY_API_TOKEN,
     Accept: 'application/json' } }, 'Calendar');
 }
+// Calendly organization identifiers are opaque; not all are hyphenated UUIDs.
+function validOrganizationUri(value) {
+  if (typeof value !== 'string') return false;
+  try {
+    const url = new URL(value);
+    return url.origin === 'https://api.calendly.com' && !url.username && !url.password &&
+      !url.search && !url.hash &&
+      /^\/organizations\/[A-Za-z0-9._~-]+\/?$/.test(url.pathname);
+  } catch { return false; }
+}
 let orgCache = null;
 async function organization() {
   if (orgCache) return orgCache;
   const result = await calendly('/users/me');
   const org = result?.resource?.current_organization;
-  if (!uuidFromUri(org, 'organizations')) throw apiError('Calendar organization not verified');
+  if (!validOrganizationUri(org)) throw apiError('Calendar organization not verified');
   orgCache = org;
   return org;
 }
