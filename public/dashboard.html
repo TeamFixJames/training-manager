@@ -717,6 +717,7 @@
 .cat-report-warning-v61{padding:10px 14px;margin-bottom:12px;border:1px solid #e0d5f4;border-radius:8px;color:#51349a;background:#faf8ff;font-size:12px}
 @media(max-width:480px){.cat-archive-label-v61{align-items:flex-start;flex-wrap:wrap}}
 </style>
+<style id="stable-employee-switch-v62">html{scrollbar-gutter:stable}</style>
 </head>
 <body>
 <div class="app">
@@ -1276,8 +1277,28 @@ function setDashboardView(view){
   if(reportsBtn)reportsBtn.classList.toggle('active',window.__dashboardView==='reports');
 }
 
-function renderRoster(){const root=$('#employeeList');if(!db.employees.length){root.innerHTML='<div style="padding:15px 10px;color:#98a2b3;font-size:11px;line-height:1.5">No employees yet. Add your first employee to create a training plan.</div>';return}root.innerHTML=db.employees.map(e=>{const p=activePath(e),pct=pathPct(p),completed=e.paths.filter(pathComplete).length;const ongoing=p?.type==='ongoing';const employeeSelected=(window.__dashboardView!=='team'&&window.__dashboardView!=='reports'&&e.id===db.activeId);return`<button class="employee-card ${employeeSelected?'active':''}" data-id="${e.id}"><strong>${esc(e.name)}</strong><div class="employee-meta"><span>${p?esc(pathName(p.type)):'No path'}</span><span>${ongoing?'ACTIVE':pct+'%'}</span></div>${ongoing?'':`<div class="mini-progress"><i style="width:${pct}%"></i></div>`}<div style="font-size:9px;color:#98a2b3;margin-top:6px">${e.paths.length} path${e.paths.length===1?'':'s'} · ${ongoing?'open-ended training':completed+' complete'}</div></button>`}).join('');$$('.employee-card').forEach(b=>b.onclick=()=>{setDashboardView('employee');db.activeId=b.dataset.id;persist();renderAll()})}
-function renderAll(){if(!window.__dashboardView)window.__dashboardView=window.__teamHome?'team':'employee';setDashboardView(window.__dashboardView);renderRoster();const e=active();if(window.__dashboardView==='team'&&db.employees.length){renderTeamOverview();return}$('#topActions').style.display=e?'flex':'none';const topAddPath=$('#addPathBtn');if(topAddPath&&e)topAddPath.textContent=(e.paths||[]).some(x=>x.type==='cert')?'+ Add Training Path':'Set Up Path to Certification';if(!e){$('#topTitle').textContent='Training Manager Dashboard';$('#topSub').textContent='Add an employee to begin building and tracking training.';$('#content').innerHTML='<div class="empty"><div><h3>Build your training roster</h3><p>Add employees, assign training paths, and keep a separate schedule and training history for each person.</p><button class="btn primary" onclick="openEmployeeModal()">+ Add your first employee</button></div></div>';return}renderEmployee(e)}
+function renderRoster(){
+ const root=$('#employeeList');
+ const markup=db.employees.length?db.employees.map(e=>{
+   const p=activePath(e),pct=pathPct(p),completed=e.paths.filter(pathComplete).length,ongoing=p?.type==='ongoing';
+   return `<button class="employee-card" data-id="${esc(e.id)}"><strong>${esc(e.name)}</strong><div class="employee-meta"><span>${p?esc(pathName(p.type)):'No path'}</span><span>${ongoing?'ACTIVE':pct+'%'}</span></div>${ongoing?'':`<div class="mini-progress"><i style="width:${pct}%"></i></div>`}<div style="font-size:9px;color:#98a2b3;margin-top:6px">${e.paths.length} path${e.paths.length===1?'':'s'} · ${ongoing?'open-ended training':completed+' complete'}</div></button>`;
+ }).join(''):'<div style="padding:15px 10px;color:#98a2b3;font-size:11px;line-height:1.5">No employees yet. Add your first employee to create a training plan.</div>';
+ if(root.__rosterMarkupV62!==markup){
+   const scroll=root.scrollTop;
+   root.innerHTML=markup;
+   root.__rosterMarkupV62=markup;
+   root.scrollTop=scroll;
+   root.querySelectorAll('.employee-card').forEach(b=>b.onclick=()=>{
+     if(window.__dashboardView==='employee'&&String(db.activeId)===b.dataset.id)return;
+     setDashboardView('employee');db.activeId=b.dataset.id;persist();renderAll();
+   });
+ }
+ root.querySelectorAll('.employee-card').forEach(b=>{
+   const selected=window.__dashboardView!=='team'&&window.__dashboardView!=='reports'&&b.dataset.id===String(db.activeId);
+   b.classList.toggle('active',selected);
+ });
+}
+function renderAll(){if(!window.__dashboardView)window.__dashboardView=window.__teamHome?'team':'employee';setDashboardView(window.__dashboardView);renderRoster();const e=active();if(window.__dashboardView==='team'&&db.employees.length){renderTeamOverview();return}$('#topActions').style.display=e?'flex':'none';const topAddPath=$('#addPathBtn');if(topAddPath&&e)topAddPath.textContent=(e.paths||[]).some(x=>x.type==='cert')?'+ Add Training Path':'Set Up Path to Certification';if(!e){$('#topTitle').textContent='Training Manager Dashboard';$('#topSub').textContent='Add an employee to begin building and tracking training.';$('#content').innerHTML='<div class="empty"><div><h3>Build your training roster</h3><p>Add employees, assign training paths, and keep a separate schedule and training history for each person.</p><button class="btn primary" onclick="openEmployeeModal()">+ Add your first employee</button></div></div>';return}renderEmployee(e);if(typeof window.renderPaceStatusV24==='function')window.renderPaceStatusV24()}
 function pathTabs(e){return`<div class="path-history-label">Training paths</div><div class="path-toolbar">${e.paths.map((p,i)=>{const pct=pathPct(p),done=pathComplete(p);const status=p.type==='ongoing'?'Open-ended · active':done?'<span class="done-mark">Complete</span>':pct+'% complete';return`<button class="path-tab ${p.id===e.activePathId?'active':''}" data-path="${p.id}"><b>${i+1}. ${esc(pathName(p.type))}</b><span>${fmt(p.startDate)} · ${status}</span></button>`}).join('')}<button class="add-path" id="inlineAddPath" type="button" onclick="openPathModal()">+ Add Training Path</button>${e.paths.length?'<button class="btn danger" id="removePathBtn">Remove Selected Path</button>':''}</div>`}
 function managerActionStripV45(e){
   const a=employeeAttention(e);
@@ -1332,7 +1353,8 @@ async function loadFixMyCallArchiveV54(e){
  }catch(err){console.warn('Fix My Call archive:',err);window.fixMyCallArchiveV54[id]={error:true,submissions:[]};}
  finally{
   fixMyCallPendingV54.delete(id);
-  if(String(active()?.id||'')===id&&window.__dashboardView==='employee')renderAll();
+  refreshSupportArchiveV62(id,'fix');
+  if(String(active()?.id||'')===id&&window.__dashboardView==='employee'&&typeof window.refreshOngoingEngagementV62==='function')window.refreshOngoingEngagementV62();
  }
 }
 // Call a Trainer v61: separate authenticated database archive, never store summaries in browser persistence.
@@ -1391,15 +1413,18 @@ function renderCallATrainerArchiveV61(e){
 async function loadCallATrainerArchiveV61(e){
  const id=String(e?.id||'');if(!id||!postgresReadyV24||callATrainerPendingV61.has(id)||window.callATrainerArchiveV61[id])return;
  callATrainerPendingV61.add(id);
+ let before=null;
  try{
   const response=await fetch('/api/call-a-trainer?employeeId='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'});
   const payload=await response.json();
   if(!response.ok||!payload?.success||!Array.isArray(payload.appointments))throw new Error('History request failed');
+  before=trainerDerivedSnapshotV62(id);
   window.callATrainerArchiveV61[id]={appointments:payload.appointments};
- }catch(err){window.callATrainerArchiveV61[id]={error:true,appointments:[]};console.warn('Call a Trainer history unavailable');}
+ }catch(err){before=trainerDerivedSnapshotV62(id);window.callATrainerArchiveV61[id]={error:true,appointments:[]};console.warn('Call a Trainer history unavailable');}
  finally{
   callATrainerPendingV61.delete(id);
-  if(String(active()?.id||'')===id&&window.__dashboardView==='employee')renderAll();
+  refreshSupportArchiveV62(id,'trainer');
+  refreshTrainerDerivedV62(id,before);
  }
 }
 async function loadCallATrainerTeamV61(force=false){
@@ -1416,14 +1441,17 @@ async function loadCallATrainerTeamV61(force=false){
     const id=String(row.employee_lw_id||'');if(!id)continue;
     (next[id]??=[]).push(row);
    }
+   const employeeId=String(active()?.id||'');
+   const before=trainerDerivedSnapshotV62(employeeId);
    window.callATrainerTeamV61=next;
+   refreshTrainerDerivedV62(employeeId,before);
    callATrainerTeamErrorV61=!!payload.partial;
   }catch(err){callATrainerTeamErrorV61=true;console.warn('Call a Trainer team history unavailable');}
   finally{callATrainerTeamCheckedV61=Date.now();callATrainerTeamPromiseV61=null;}
  })();
  return callATrainerTeamPromiseV61;
 }
-function engagementToolsStripV47(e){
+function supportToolStatusV62(e){
  const trainer=trainerEngagementV61(e);
  const trainingRecord=window.callATrainerArchiveV61[String(e.id)];
  const upcoming=trainingRecord?.appointments?.filter(x=>x.attendance_status==='scheduled'&&Date.parse(x.scheduled_start_at)>Date.now()).length||0;
@@ -1433,7 +1461,43 @@ function engagementToolsStripV47(e){
  const month=new Date().toISOString().slice(0,7);
  const thisMonth=rows.filter(x=>String(x.submitted_at||'').slice(0,7)===month).length;
  const status=!archive?'Loading archived submissions…':archive.error?'Unable to load archive':`${rows.length} archived submission${rows.length===1?'':'s'} · ${thisMonth} this month`;
- return `<div class="sales-fix-tools-v47"><div class="sales-fix-tools-head-v47"><div><b>Advisor Support Tools</b><span>Available throughout the employee’s Sales Fix training journey.</span></div></div><div class="sales-fix-tools-grid-v47"><div class="support-tool-v47" style="cursor:default"><span class="support-tool-name-v47">Fix My Call · Automatic</span><strong>${status}</strong><small>Updated daily. View submission dates, grades, feedback, and recordings below.</small></div><div class="support-tool-v47" style="cursor:default"><span class="support-tool-name-v47">Call a Trainer · Automatic</span><strong>${trainerStatus}</strong><small>Updated daily. View appointments, attendance and call summaries below.</small></div></div></div><div id="fixMyCallArchivePanelV54" class="fmc-archive-v54">${renderFixMyCallArchiveV54(e)}</div><div id="callATrainerArchivePanelV61" class="fmc-archive-v54">${renderCallATrainerArchiveV61(e)}</div>`;
+ return {status,trainerStatus};
+}
+function engagementToolsStripV47(e){
+ const {status,trainerStatus}=supportToolStatusV62(e);
+ return `<div class="sales-fix-tools-v47"><div class="sales-fix-tools-head-v47"><div><b>Advisor Support Tools</b><span>Available throughout the employee’s Sales Fix training journey.</span></div></div><div class="sales-fix-tools-grid-v47"><div class="support-tool-v47" style="cursor:default"><span class="support-tool-name-v47">Fix My Call · Automatic</span><strong id="fixMyCallStatusV62">${status}</strong><small>Updated daily. View submission dates, grades, feedback, and recordings below.</small></div><div class="support-tool-v47" style="cursor:default"><span class="support-tool-name-v47">Call a Trainer · Automatic</span><strong id="callATrainerStatusV62">${trainerStatus}</strong><small>Updated daily. Newly scheduled sessions may appear in Recent Activity before appearing in Session History.</small></div></div></div><div id="fixMyCallArchivePanelV54" class="fmc-archive-v54">${renderFixMyCallArchiveV54(e)}</div><div id="callATrainerArchivePanelV61" class="fmc-archive-v54">${renderCallATrainerArchiveV61(e)}</div>`;
+}
+// Archive responses update their own sections without replacing the whole employee view.
+function refreshSupportArchiveV62(id,kind){
+ const e=active();
+ if(window.__dashboardView!=='employee'||String(e?.id||'')!==String(id))return;
+ const isTrainer=kind==='trainer';
+ const panel=document.getElementById(isTrainer?'callATrainerArchivePanelV61':'fixMyCallArchivePanelV54');
+ const status=document.getElementById(isTrainer?'callATrainerStatusV62':'fixMyCallStatusV62');
+ if(status){const value=supportToolStatusV62(e);const next=isTrainer?value.trainerStatus:value.status;if(status.textContent!==next)status.textContent=next;}
+ if(panel)panel.innerHTML=isTrainer?renderCallATrainerArchiveV61(e):renderFixMyCallArchiveV54(e);
+}
+function trainerDerivedSnapshotV62(id){
+ const e=active();
+ if(window.__dashboardView!=='employee'||String(e?.id||'')!==String(id))return null;
+ return {recent:JSON.stringify(recentActivity(e)),action:managerActionStripV45(e)};
+}
+function refreshTrainerDerivedV62(id,before){
+ const e=active();
+ if(!before||window.__dashboardView!=='employee'||String(e?.id||'')!==String(id))return;
+ const after=trainerDerivedSnapshotV62(id);
+ if(before.action!==after.action){
+   const action=document.querySelector('#content .manager-action-v45');if(action)action.outerHTML=after.action;
+ }
+ if(before.recent!==after.recent){
+   const old=document.getElementById('recentActivityTimeline')?.closest('.activity-panel');
+   if(old){
+     const expanded=!!old.querySelector('.recent-extra:not([style*="display:none"]):not([style*="display: none"])');
+     old.outerHTML=recentActivityPanel(e);bindRecentActivity(e);
+     if(expanded){const toggle=document.getElementById('recentActivityToggle');if(toggle)toggle.click();}
+   }
+ }
+ if(typeof window.refreshOngoingEngagementV62==='function')window.refreshOngoingEngagementV62();
 }
 
 function logSupportUseV47(type){
@@ -2138,7 +2202,7 @@ async function syncLearnWorldsRosterV23(){
     const allowedV61=new Set(db.employees.map(e=>String(e.id)));
     for(const id of Object.keys(window.callATrainerArchiveV61))if(!allowedV61.has(id))delete window.callATrainerArchiveV61[id];
     renderAll();
-    loadCallATrainerTeamV61(true).then(()=>{if(window.__dashboardView!=='reports')renderAll();});
+    loadCallATrainerTeamV61(true).then(()=>{if(window.__dashboardView==='team')renderAll();});
     if(idBackfillNeeded||groupCallTagSyncNeeded)setTimeout(flushPostgresV24,100);
 
     if(status){
@@ -2266,7 +2330,7 @@ function visibleTrainingStateFingerprintV31(employee){
 
   const salesFixEnrollmentDate=employee.salesFixEnrollmentDate||'';
   const salesFixEnrollmentFound=employee.salesFixEnrollmentFound===true;
-  const salesFixEnrollmentLookupCheckedAt=employee.salesFixEnrollmentLookupCheckedAt||'';
+  const salesFixEnrollmentLookupCheckedAt=!!employee.salesFixEnrollmentLookupCheckedAt;
   const examActivity=(Array.isArray(employee.lwExamActivityV60)?employee.lwExamActivityV60:[]).map(x=>x?.entry).filter(Boolean);
   const level2=employee.certification?.level2||{};
   const certificationResults=[level1,level2].map(level=>({
@@ -2345,20 +2409,23 @@ async function syncTrainingActivityServerV29(employee,{force=false}={}){
         replaceEmployeeStateFromServerV29(employee.id,payload.state);
       }
       if(beforeFingerprint!==afterFingerprint){
-        const scrollX=window.scrollX;
-        const scrollY=window.scrollY;
-
-        renderAll();
-
-        requestAnimationFrame(()=>{
-          window.scrollTo(scrollX,scrollY);
-        });
+        const view=window.__dashboardView;
+        const sameEmployee=String(active()?.id||'')===String(employee.id);
+        if(view==='team'||(view==='employee'&&sameEmployee)){
+          const scrollX=window.scrollX,scrollY=window.scrollY;
+          // Never replay a captured scroll position later, after a different selection.
+          renderAll();
+          if(window.scrollX!==scrollX||window.scrollY!==scrollY)window.scrollTo({left:scrollX,top:scrollY,behavior:'instant'});
+        }else{
+          renderRoster();
+          if(typeof window.renderPaceStatusV24==='function')window.renderPaceStatusV24();
+        }
       }
     }
 
     setTrainingActivityStatusV29('ok','Up to date');
 
-    if(payload?.newlyCompleted>0 && typeof showToast==='function'){
+    if(payload?.newlyCompleted>0 && typeof showToast==='function' && window.__dashboardView==='employee' && String(active()?.id||'')===String(employee.id)){
       showToast(
         payload.newlyCompleted===1
           ? '1 training activity updated'
@@ -2928,9 +2995,17 @@ load();renderAll();syncLearnWorldsRosterV23();
     return {total:vids.length,completed:completed,expected:expected,delta:delta,status:status,cls:cls,original:original,projected:projected,detail:detail};
   }
   function renderCard(){
-    document.querySelectorAll(".pace-card-v24,.pace-card-v23").forEach(function(n){n.remove()});
+    var existing=document.querySelector('#content .pace-card-v24');
     var e=currentEmp(),p=currentPath(e),c=calc(e,p);
-    if(!c)return;
+    var anchor=document.querySelector("#content .progress-wrap")||document.querySelector("#content .overview");
+    if(window.__dashboardView!=='employee'||!c||!anchor){
+      if(existing)existing.remove();
+      return;
+    }
+    var signature=JSON.stringify([e.id,p.id,c]);
+    if(existing&&existing.__paceSignatureV62===signature&&anchor.nextElementSibling===existing)return;
+    if(existing)existing.remove();
+    document.querySelectorAll("#content .pace-card-v23").forEach(function(n){n.remove()});
     var card=document.createElement("div");card.className="pace-card-v24";
     var diff=c.delta===0?"On schedule":Math.abs(c.delta)+" video"+(Math.abs(c.delta)===1?"":"s")+" "+(c.delta>0?"ahead":"behind");
     card.innerHTML=
@@ -2942,25 +3017,25 @@ load();renderAll();syncLearnWorldsRosterV23();
       '<div class="pace-metric-v24"><b>'+fmt(c.original)+'</b><span>Original finish</span></div>'+
       '<div class="pace-metric-v24"><b>'+fmt(c.projected)+'</b><span>Projected finish</span></div>'+
       '</div>';
-    var progress=document.querySelector("#content .progress-wrap");
-    if(progress)progress.insertAdjacentElement("afterend",card);
-    else {
-      var overview=document.querySelector("#content .overview");
-      if(overview)overview.insertAdjacentElement("afterend",card);
-    }
+    card.__paceSignatureV62=signature;
+    anchor.insertAdjacentElement("afterend",card);
   }
   function renderRosterBadges(){
     if(typeof db==="undefined" || !db || !Array.isArray(db.employees))return;
-    document.querySelectorAll(".roster-pace-v24").forEach(function(n){n.remove()});
-    db.employees.forEach(function(e){
-      var p=(typeof activePath==="function"?activePath(e):null),c=calc(e,p);
-      if(!c)return;
-      var card=document.querySelector('.employee-card[data-id="'+e.id+'"]');
-      if(!card)return;
-      var badge=document.createElement("span");
-      badge.className="roster-pace-v24 "+c.cls;
-      badge.textContent=c.delta===0?"On Pace":Math.abs(c.delta)+" "+(c.delta>0?"Ahead":"Behind");
-      card.appendChild(badge);
+    var employees=new Map(db.employees.map(e=>[String(e.id),e]));
+    document.querySelectorAll(".employee-card").forEach(function(card){
+      var e=employees.get(card.dataset.id),p=e&&typeof activePath==="function"?activePath(e):null,c=calc(e,p);
+      var badge=card.querySelector(".roster-pace-v24");
+      if(!c){if(badge)badge.remove();return;}
+      var cls="roster-pace-v24 "+c.cls;
+      var label=c.delta===0?"On Pace":Math.abs(c.delta)+" "+(c.delta>0?"Ahead":"Behind");
+      if(!badge){
+        badge=document.createElement("span");
+        badge.className=cls;badge.textContent=label;card.appendChild(badge);
+      }else{
+        if(badge.className!==cls)badge.className=cls;
+        if(badge.textContent!==label)badge.textContent=label;
+      }
     });
   }
   function renderAllPace(){renderCard();renderRosterBadges()}
@@ -3143,6 +3218,7 @@ function render(){let h=document.getElementById('otEngagementV2');if(!h)return;l
  h.innerHTML=`<div class="ot-week-summary"><div class="ot-week-head"><div><div class="ot-week-title">This Week · ${fmt(ws)}–${fmt(we)}</div><div class="ot-consistency-copy">${activeWeeks} of the last 8 weeks active${streak?' · '+streak+'-week current streak':''}</div></div><div class="ot-status ${total?'active':''}">${total?'✓ Active This Week':'No Activity Yet'}</div></div><div class="ot-metrics"><div class="ot-metric"><b>${total}</b><span>Activities</span></div><div class="ot-metric"><b>${completed.length}</b><span>Training Completed</span></div><div class="ot-metric"><b>${fw}</b><span>Fix My Call</span></div><div class="ot-metric"><b>${cw}</b><span>Call a Trainer</span></div><div class="ot-metric"><b>${fm.length}/3</b><span>FMC This Month</span></div></div><div class="consistency-strip"><div class="consistency-title"><b>8-Week Consistency</b><span>${Math.round(activeWeeks/8*100)}%</span></div><div class="consistency-weeks">${weeks.map(w=>`<div class="consistency-week ${w.total?'active':''}" title="Week of ${fmt(w.start)} · ${w.total} activities"><i></i><span>${fmt(w.start)}</span></div>`).join('')}</div></div></div><div class="ot-tools-title">Engagement Tracking</div><div class="ot-tool-grid"><div class="ot-tool-card"><div class="ot-tool-head"><div><div class="ot-tool-name">Fix My Call</div><div class="ot-tool-sub">Monthly submission allowance</div></div><b>${fm.length} of 3</b></div><div class="ot-dots">${dots}</div><div class="ot-limit">${rem?rem+' submission'+(rem===1?'':'s')+' remaining this month':'Monthly limit reached'}</div><div class="ot-history">Updated automatically</div><div class="ot-history">${f.length} total logged uses</div></div><div class="ot-tool-card"><div class="ot-tool-head"><div><div class="ot-tool-name">Call a Trainer</div><div class="ot-tool-sub">Advisor support activity</div></div><b>${cw} this week</b></div><div class="ot-limit">${c.length} total logged uses</div><div class="ot-history">Automatically tracked</div></div></div><div class="ot-schedule-label">Training Schedule</div>`;
  }
 function install(){if(document.getElementById('otEngagementV2'))return;let mount=document.getElementById('otEngagementMount');if(!mount)return;let h=document.createElement('div');h.id='otEngagementV2';h.className='ot-engagement';mount.replaceWith(h);render()}
+window.refreshOngoingEngagementV62=()=>{install();render()};
 document.addEventListener('DOMContentLoaded',()=>setTimeout(install,300));document.addEventListener('click',()=>setTimeout(()=>{install();render()},100),true);new MutationObserver(install).observe(document.documentElement,{childList:true,subtree:true});
 })();
 </script>
